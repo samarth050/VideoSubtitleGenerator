@@ -1,6 +1,7 @@
 import tkinter as tk
 import time
 import threading
+from utils.logger import AppLogger
 from services.subtitle_workflow import SubtitleWorkflow
 from tkinter import ttk
 from tkinter import filedialog
@@ -19,7 +20,11 @@ class GenerateTab(tk.Frame):
         # ---------------------------------
 
         self.workflow = SubtitleWorkflow()
+        #
+        # Logger
+        #
 
+        self.logger = AppLogger.get_logger()
         # ---------------------------------
         # Tk Variables
         # ---------------------------------
@@ -421,7 +426,16 @@ class GenerateTab(tk.Frame):
             "1.0",
             tk.END
         )
-
+        self.logger.info("------------------------------------------")
+        self.logger.info("New transcription started")
+        self.logger.info(
+            "Video : %s",
+            self.video_path.get()
+        )
+        self.logger.info(
+            "Model : %s",
+            self.selected_model.get()
+        )
         self.generate_btn.config(
             state="disabled"
         )
@@ -454,7 +468,14 @@ class GenerateTab(tk.Frame):
                 self.video_path.get(),
                 self.selected_model.get()
             )
+            self.logger.info(
+                "Validation completed"
+            )
 
+            self.logger.info(
+                "Validation Result : %s",
+                result.message
+            )
             validation_text = (
                 f"Model: "
                 f"{self.selected_model.get().upper()}\n"
@@ -481,7 +502,13 @@ class GenerateTab(tk.Frame):
                         result.message
                     )
                 )
+                self.logger.error(
+                    "Validation failed"
+                )
 
+                self.logger.error(
+                    result.message
+                )
                 return
 
             #print(message)            
@@ -489,7 +516,9 @@ class GenerateTab(tk.Frame):
             self.update_status(
                 "Loading Model..."
             )
-        
+            self.logger.info(
+                "Loading Whisper model..."
+            )        
 
             self.update_status(
                 "Transcribing..."
@@ -503,7 +532,13 @@ class GenerateTab(tk.Frame):
                     self.selected_model.get()
                 )
             )
+            self.logger.info(
+                "Whisper model loaded"
+            )
 
+            self.logger.info(
+                "Transcription started"
+            )
             segments = []
             #print("Segments type:", type(segments))
             #print("Segments count:", len(segments))
@@ -511,7 +546,10 @@ class GenerateTab(tk.Frame):
             self.update_language(
                 info.language
             )
-
+            self.logger.info(
+                "Detected language : %s",
+                info.language
+            )
             self.clear_preview()
             self.update_progress(0)
             for segment in segments_generator:
@@ -570,7 +608,10 @@ class GenerateTab(tk.Frame):
                                 )
 
                             )
-
+                            self.logger.info(
+                                "Partial subtitle saved : %s",
+                                srt_file
+                            )
                     else:
 
                         self.after(
@@ -588,7 +629,9 @@ class GenerateTab(tk.Frame):
                             )
 
                         )
-
+                    self.logger.warning(
+                        "Transcription cancelled by user"
+                    )
                     return
 
                 segments.append(segment)
@@ -636,7 +679,19 @@ class GenerateTab(tk.Frame):
                             srt_file
                         )
                     )
+            self.logger.info(
+                "Transcription completed successfully"
+            )
 
+            self.logger.info(
+                "Subtitle count : %d",
+                len(segments)
+            )
+
+            self.logger.info(
+                "Subtitle saved : %s",
+                srt_file
+            )
             self.update_status(
                 "Completed"
             )
@@ -664,7 +719,9 @@ class GenerateTab(tk.Frame):
             )
 
         except Exception as ex:
-
+            self.logger.exception(
+                "Unhandled exception during transcription"
+            )
             self.after(
                 0,
                 lambda:
