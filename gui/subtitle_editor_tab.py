@@ -527,57 +527,6 @@ class SubtitleEditorTab(tk.Frame):
             pady=5
         )
 
-        self.video_time = tk.Label(
-            center,
-            text="00:00:00.000"
-        )
-
-        self.video_time.pack(
-            pady=5
-        )
-
-        controls = tk.Frame(center)
-
-        controls.pack(
-            pady=5
-        )
-
-        tk.Button(
-            controls,
-            text="◀",
-            width=4
-        ).pack(
-            side=tk.LEFT,
-            padx=2
-        )
-
-        tk.Button(
-            controls,
-            text="▶",
-            width=4
-        ).pack(
-            side=tk.LEFT,
-            padx=2
-        )
-
-        tk.Button(
-            controls,
-            text="⏸",
-            width=4
-        ).pack(
-            side=tk.LEFT,
-            padx=2
-        )
-
-        tk.Button(
-            controls,
-            text="■",
-            width=4
-        ).pack(
-            side=tk.LEFT,
-            padx=2
-        )
-
         # =================================================
         # RIGHT PANEL
         # =================================================
@@ -1049,8 +998,16 @@ class SubtitleEditorTab(tk.Frame):
             bg="white"
         )
 
-        if self.current_index != -1:
-            self.save_current()   
+        #
+        # Save only when the selection came from the user.
+        #
+
+        if (
+            event is not None
+            and
+            self.current_index != -1
+        ):
+            self.save_current()  
         selected = self.subtitle_tree.selection()
 
         if not selected:
@@ -1151,6 +1108,14 @@ class SubtitleEditorTab(tk.Frame):
             str(self.current_index)
         )
 
+        self.subtitle_tree.focus(
+            str(self.current_index)
+        )
+
+        self.subtitle_tree.see(
+            str(self.current_index)
+        )
+
         self.on_select(None)
 
 
@@ -1164,6 +1129,14 @@ class SubtitleEditorTab(tk.Frame):
         self.current_index += 1
 
         self.subtitle_tree.selection_set(
+            str(self.current_index)
+        )
+
+        self.subtitle_tree.focus(
+            str(self.current_index)
+        )
+
+        self.subtitle_tree.see(
             str(self.current_index)
         )
 
