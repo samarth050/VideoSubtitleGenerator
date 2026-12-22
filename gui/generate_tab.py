@@ -1,6 +1,7 @@
 import tkinter as tk
 import time
 import threading
+import os
 from utils.logger import AppLogger
 from services.subtitle_workflow import SubtitleWorkflow
 from tkinter import ttk
@@ -55,177 +56,90 @@ class GenerateTab(tk.Frame):
         self.build_ui()
 
     def build_ui(self):
+        style = ttk.Style(self)
+        style.configure("GenerateTitle.TLabel", font=("Segoe UI", 18, "bold"))
+        style.configure("GenerateSubtitle.TLabel", foreground="#596579")
+        style.configure("GenerateSection.TLabelframe", padding=(12, 10))
+        style.configure("GenerateSection.TLabelframe.Label", font=("Segoe UI", 10, "bold"))
+        style.configure("GenerateStatus.TLabel", font=("Segoe UI", 10, "bold"))
 
-        # -------------------------
-        # Video File
-        # -------------------------
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+        content = ttk.Frame(self, padding=(22, 18, 22, 18))
+        content.grid(row=0, column=0, sticky="nsew")
+        content.columnconfigure(0, weight=1)
+        content.rowconfigure(5, weight=1)
 
-        tk.Label(
-            self,
-            text="Video File"
-        ).pack(pady=5)
-
-        tk.Entry(
-            self,
-            textvariable=self.video_path,
-            width=100
-        ).pack()
-
-        tk.Button(
-            self,
-            text="Browse",
-            command=self.browse
-        ).pack(pady=5)
-
-        self.file_label = tk.Label(
-            self,
-            text="No file selected"
+        ttk.Label(content, text="Generate English Subtitles", style="GenerateTitle.TLabel").grid(
+            row=0, column=0, sticky="w"
         )
+        ttk.Label(
+            content,
+            text="Choose a video and transcription model to create an editable subtitle file.",
+            style="GenerateSubtitle.TLabel"
+        ).grid(row=1, column=0, sticky="w", pady=(3, 14))
 
-        self.file_label.pack()
+        setup = ttk.LabelFrame(content, text="Transcription setup", style="GenerateSection.TLabelframe")
+        setup.grid(row=2, column=0, sticky="ew")
+        setup.columnconfigure(1, weight=1)
+        ttk.Label(setup, text="Video file").grid(row=0, column=0, sticky="w", padx=(0, 12), pady=5)
+        self.video_entry = ttk.Entry(setup, textvariable=self.video_path)
+        self.video_entry.grid(row=0, column=1, sticky="ew", pady=5)
+        ttk.Button(setup, text="Browse…", command=self.browse).grid(row=0, column=2, padx=(8, 0), pady=5)
+        self.file_label = ttk.Label(setup, text="No video selected", style="GenerateSubtitle.TLabel")
+        self.file_label.grid(row=1, column=1, columnspan=2, sticky="w", pady=(0, 5))
 
-        tk.Label(
-            self,
-            text="Whisper Model"
-        ).pack()
-
-        model_frame = tk.Frame(self)
-        model_frame.pack()
-        tk.OptionMenu(
-            model_frame,
-            self.selected_model,
-            "tiny",
-            "base",
-            "small",
-            "medium",
-            "large-v3"
-        ).pack()
-
-        self.model_info_label = tk.Label(
-            self,
-            text="Recommended - Good balance of speed and accuracy"
+        ttk.Label(setup, text="Whisper model").grid(row=2, column=0, sticky="w", padx=(0, 12), pady=5)
+        self.model_combo = ttk.Combobox(
+            setup, textvariable=self.selected_model,
+            values=("tiny", "base", "small", "medium", "large-v3"),
+            state="readonly", width=16
         )
+        self.model_combo.grid(row=2, column=1, sticky="w", pady=5)
+        self.model_info_label = ttk.Label(setup, text="Recommended", style="GenerateSubtitle.TLabel")
+        self.model_info_label.grid(row=3, column=1, columnspan=2, sticky="w", pady=(0, 4))
+        self.selected_model.trace_add("write", self.on_model_change)
 
-        self.selected_model.trace_add(
-            "write",
-            self.on_model_change
-        )        
-
-        self.model_info_label.pack()        
-
-        button_frame = tk.Frame(self)
-        button_frame.pack(pady=10)
-
-        self.generate_btn = tk.Button(
-            button_frame,
-            text="Generate English Subtitles",
-            command=self.start_transcription
+        activity = ttk.Frame(content, padding=(0, 12, 0, 8))
+        activity.grid(row=3, column=0, sticky="ew")
+        activity.columnconfigure(0, weight=1)
+        actions = ttk.Frame(activity)
+        actions.grid(row=0, column=0, sticky="w")
+        self.generate_btn = ttk.Button(
+            actions, text="Generate subtitles", command=self.start_transcription, style="Accent.TButton"
         )
+        self.generate_btn.pack(side=tk.LEFT, padx=(0, 8))
+        self.cancel_btn = ttk.Button(actions, text="Cancel", command=self.cancel_transcription, state="disabled")
+        self.cancel_btn.pack(side=tk.LEFT, padx=(0, 8))
+        self.reset_btn = ttk.Button(actions, text="Reset", command=self.reset_gui)
+        self.reset_btn.pack(side=tk.LEFT)
+        self.status_label = ttk.Label(activity, text="Ready", style="GenerateStatus.TLabel")
+        self.status_label.grid(row=0, column=1, sticky="e")
+        self.progress_bar = ttk.Progressbar(activity, mode="determinate", maximum=100)
+        self.progress_bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 5))
+        details = ttk.Frame(activity)
+        details.grid(row=2, column=0, columnspan=2, sticky="ew")
+        details.columnconfigure(0, weight=1)
+        self.language_label = ttk.Label(details, text="Detected language: Unknown")
+        self.language_label.grid(row=0, column=0, sticky="w")
+        self.time_label = ttk.Label(details, text="Elapsed: 00:00   Remaining: --:--")
+        self.time_label.grid(row=0, column=1, sticky="e")
 
-        self.generate_btn.pack(
-            side=tk.LEFT,
-            padx=5
-        )
+        validation = ttk.LabelFrame(content, text="Validation details", style="GenerateSection.TLabelframe")
+        validation.grid(row=4, column=0, sticky="ew", pady=(0, 10))
+        validation.columnconfigure(0, weight=1)
+        self.validation_label = ttk.Label(validation, text="Select a video to begin.", justify="left", wraplength=980)
+        self.validation_label.grid(row=0, column=0, sticky="ew")
 
-        self.cancel_btn = tk.Button(
-
-            button_frame,
-
-            text="Cancel",
-
-            command=self.cancel_transcription,
-
-            state="disabled"
-
-        )
-
-        self.cancel_btn.pack(
-
-            side=tk.LEFT,
-
-            padx=5
-        )
-
-        self.reset_btn = tk.Button(
-            button_frame,
-            text="Reset",
-            command=self.reset_gui
-        )
-
-        self.reset_btn.pack(
-            side=tk.LEFT,
-            padx=5
-        )
-
-        # -------------------------
-        # Status
-        # -------------------------
-
-        self.status_label = tk.Label(
-            self,
-            text="Ready"
-        )
-
-        self.status_label.pack()
-
-
-        # -------------------------
-        # Validation Message
-        # -------------------------
-
-        self.validation_label = tk.Label(
-            self,
-            text="",
-            wraplength=900,
-            justify="left"
-        )
-
-        self.validation_label.pack()
-
-        # -------------------------
-        # Language
-        # -------------------------
-
-        self.language_label = tk.Label(
-            self,
-            text="Detected Language: Unknown"
-        )
-
-        self.language_label.pack(pady=5)
-
-        self.progress_bar = ttk.Progressbar(
-            self,
-            orient="horizontal",
-            length=500,
-            mode="determinate",
-            maximum=100
-        )
-
-        self.progress_bar.pack(pady=5)
-
-        self.time_label = tk.Label(
-            self,
-            text="Elapsed: 00:00   Remaining: --:--"
-        )
-
-        self.time_label.pack()        
-
-        # -------------------------
-        # Transcript Preview
-        # -------------------------
-
+        preview_frame = ttk.LabelFrame(content, text="Transcript preview", style="GenerateSection.TLabelframe")
+        preview_frame.grid(row=5, column=0, sticky="nsew")
+        preview_frame.columnconfigure(0, weight=1)
+        preview_frame.rowconfigure(0, weight=1)
         self.preview = ScrolledText(
-            self,
-            width=120,
-            height=30
+            preview_frame, wrap="word", height=12, font=("Segoe UI", 10),
+            padx=10, pady=8, relief="flat", borderwidth=0
         )
-
-        self.preview.pack(
-            fill="both",
-            expand=True,
-            padx=10,
-            pady=10
-        )
+        self.preview.grid(row=0, column=0, sticky="nsew")
 
     def browse(self):
 
@@ -242,9 +156,7 @@ class GenerateTab(tk.Frame):
 
             self.video_path.set(file)
 
-            self.file_label.config(
-                text=file
-            )
+            self.file_label.config(text=os.path.basename(file))
 
     def update_progress(self, percent):
 
@@ -432,6 +344,7 @@ class GenerateTab(tk.Frame):
             "Video : %s",
             self.video_path.get()
         )
+        self.logger.info("Working directory: %s", os.getcwd())
         self.logger.info(
             "Model : %s",
             self.selected_model.get()
@@ -466,7 +379,8 @@ class GenerateTab(tk.Frame):
 
             result = self.workflow.validate(
                 self.video_path.get(),
-                self.selected_model.get()
+                self.selected_model.get(),
+                self.logger
             )
             self.logger.info(
                 "Validation completed"
@@ -724,10 +638,10 @@ class GenerateTab(tk.Frame):
             )
             self.after(
                 0,
-                lambda:
+                lambda error=ex:
                 messagebox.showerror(
                     "Error",
-                    str(ex)
+                    str(error)
                 )
             )
 

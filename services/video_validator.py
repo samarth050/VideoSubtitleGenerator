@@ -1,38 +1,65 @@
 import subprocess
 import json
+import os
+import shutil
+import logging
 
 
 class VideoValidator:
 
+    logger = logging.getLogger(__name__)
+
     @staticmethod
-    def get_media_info(video_file):
+    def get_media_info(video_file, logger=None):
+
+        logger = logger or VideoValidator.logger
 
         cmd = [
             "ffprobe",
-            "-v", "quiet",
+            "-v", "error",
             "-print_format", "json",
             "-show_streams",
             "-show_format",
             video_file
         ]
 
+        logger.info("Running media probe: executable=%r file=%r", shutil.which("ffprobe"), video_file)
         result = subprocess.run(
             cmd,
             capture_output=True,
-            text=True
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
 
-        return json.loads(result.stdout)
+        stdout = result.stdout or ""
+        stderr = result.stderr or ""
+        logger.info(
+            "Media probe exit code=%d stdout_length=%d stderr=%r",
+            result.returncode,
+            len(stdout),
+            stderr.strip(),
+        )
+
+        if result.returncode != 0:
+            details = stderr.strip() or "ffprobe returned no diagnostic output."
+            raise RuntimeError(f"ffprobe failed with exit code {result.returncode}: {details}")
+
+        if not stdout.strip():
+            raise RuntimeError("ffprobe returned no media information.")
+
+        return json.loads(stdout)
 
     @staticmethod
-    def validate(video_file):
+    def validate(video_file, logger=None):
+
+        logger = logger or VideoValidator.logger
+        logger.info("Starting video validation: file=%r exists=%s", video_file, os.path.isfile(video_file))
 
         try:
 
             media_info = (
-                VideoValidator.get_media_info(
-                    video_file
-                )
+                VideoValidator.get_media_info(video_file, logger)
             )
 
             streams = media_info.get(
@@ -58,7 +85,7 @@ class VideoValidator:
 
             ok, error = (
                 VideoValidator.test_audio_decode(
-                    video_file
+                    video_file, logger
                 )
             )
 
@@ -78,13 +105,17 @@ class VideoValidator:
 
         except Exception as ex:
 
+            logger.exception("Video validation raised an exception for %r", video_file)
+
             return (
                 False,
                 f"Validation failed:\n{str(ex)}"
             )
 
     @staticmethod
-    def test_audio_decode(video_file):
+    def test_audio_decode(video_file, logger=None):
+
+        logger = logger or VideoValidator.logger
 
         cmd = [
             "ffmpeg",
@@ -96,11 +127,15 @@ class VideoValidator:
             "-"
         ]
 
+        logger.info("Running audio decode check: executable=%r file=%r", shutil.which("ffmpeg"), video_file)
         result = subprocess.run(
             cmd,
             capture_output=True,
-            text=True
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
+        logger.info("Audio decode exit code=%d stderr=%r", result.returncode, result.stderr.strip())
 
         return (
             result.returncode == 0,
@@ -108,12 +143,10 @@ class VideoValidator:
         )
     
     @staticmethod
-    def get_duration(video_file):
+    def get_duration(video_file, logger=None):
 
         media_info = (
-            VideoValidator.get_media_info(
-                video_file
-            )
+            VideoValidator.get_media_info(video_file, logger)
         )
 
         duration = float(
@@ -171,4 +204,4 @@ class VideoValidator:
         return (
             low,
             high
-        )                     
+        )

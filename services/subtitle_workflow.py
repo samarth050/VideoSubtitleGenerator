@@ -32,17 +32,32 @@ class SubtitleWorkflow:
     def validate(
             self,
             video_file,
-            model_name):
+            model_name,
+            logger=None):
 
         valid, message = (
             VideoValidator.validate(
-                video_file
+                video_file, logger
             )
         )
 
+        if not valid:
+            size_gb = (
+                os.path.getsize(video_file) / (1024 ** 3)
+                if os.path.isfile(video_file) else 0.0
+            )
+            return ValidationResult(
+                valid=False,
+                message=message,
+                duration=0.0,
+                size_gb=size_gb,
+                estimate_low=0,
+                estimate_high=0
+            )
+
         duration = (
             VideoValidator.get_duration(
-                video_file
+                video_file, logger
             )
         )
 
@@ -95,4 +110,4 @@ class SubtitleWorkflow:
 
         return VideoValidator.format_duration(
             seconds
-        )                   
+        )
