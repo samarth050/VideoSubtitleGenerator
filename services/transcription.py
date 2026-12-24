@@ -2,6 +2,7 @@ import subprocess
 
 import numpy as np
 from faster_whisper import WhisperModel
+from faster_whisper.vad import get_speech_timestamps
 from services.language_detection import dominant_language
 
 
@@ -23,16 +24,30 @@ class Transcriber:
             duration=None,
             language_callback=None):
 
-        sample_length = min(30.0, duration or 30.0)
-        media_duration = duration or sample_length
-        starts = [
-            0.0,
-            max(0.0, (media_duration - sample_length) / 2),
-            max(0.0, media_duration - sample_length),
-        ]
+        media_duration = duration or 0.0
+        sample_length = min(20.0, media_duration or 20.0)
+
+        if media_duration > 30 * 60:
+            # For long videos, use the requested dialogue-focused locations:
+            # 1:30 from the start, the middle, and 5:00 before the end.
+            starts = [
+                90.0,
+                (media_duration - sample_length) / 2,
+                media_duration - 300.0,
+            ]
+        else:
+            # For shorter videos, scan distributed overlapping windows so at
+            # least one window is likely to contain human speech.
+            max_start = max(0.0, media_duration - sample_length)
+            starts = [
+                max_start * fraction
+                for fraction in (0.0, 0.25, 0.5, 0.75, 1.0)
+            ]
+
         sample_codes = []
 
         for start in dict.fromkeys(starts):
+            start = max(0.0, min(start, max(0.0, media_duration - sample_length)))
             audio = self._extract_audio_sample(
                 video_file,
                 start,
@@ -41,9 +56,23 @@ class Transcriber:
             if audio.size == 0:
                 continue
 
+            speech_chunks = get_speech_timestamps(
+                audio,
+                sampling_rate=16000,
+            )
+            if not speech_chunks:
+                continue
+
+            speech_audio = np.concatenate([
+                audio[chunk["start"]:chunk["end"]]
+                for chunk in speech_chunks
+            ])
+            if speech_audio.size == 0:
+                continue
+
             language, _, _ = self.model.detect_language(
-                audio=audio,
-                vad_filter=True,
+                audio=speech_audio,
+                vad_filter=False,
             )
             sample_codes.append(language)
 
