@@ -82,6 +82,19 @@ class SubtitleWorkflow:
             estimate_high=high
         )
 
+    def detect_language(
+            self,
+            video_file,
+            model_name,
+            duration=None,
+            language_callback=None):
+        transcriber = self.get_transcriber(model_name)
+        return transcriber.detect_language(
+            video_file,
+            duration=duration,
+            language_callback=language_callback,
+        )
+
     def transcribe(
             self,
             video_file,
@@ -91,8 +104,8 @@ class SubtitleWorkflow:
             )
 
             return transcriber.transcribe(
-                video_file
-        )
+                video_file,
+            )
 
     def save(
             self,

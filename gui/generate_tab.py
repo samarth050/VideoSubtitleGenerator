@@ -8,6 +8,7 @@ from tkinter import ttk
 from tkinter import filedialog
 from tkinter import messagebox
 from tkinter.scrolledtext import ScrolledText
+from services.language_detection import format_language
 
 
 class GenerateTab(tk.Frame):
@@ -194,7 +195,7 @@ class GenerateTab(tk.Frame):
             lambda:
             self.language_label.config(
                 text=
-                f"Detected Language: {language}"
+                f"Detected Language: {format_language(language)}"
             )
         )
 
@@ -435,16 +436,30 @@ class GenerateTab(tk.Frame):
             )        
 
             self.update_status(
-                "Transcribing..."
+                "Detecting language..."
             )
 
             self.start_time = time.time()
 
-            segments_generator, info = (
-                self.workflow.transcribe(
+            try:
+                detected_language = self.workflow.detect_language(
                     self.video_path.get(),
-                    self.selected_model.get()
+                    self.selected_model.get(),
+                    duration=result.duration,
+                    language_callback=self.update_language,
                 )
+            except Exception as ex:
+                detected_language = None
+                self.logger.warning(
+                    "Language detection failed; continuing with transcription: %s",
+                    ex,
+                )
+                self.update_language(None)
+
+            self.update_status("Transcribing...")
+            segments_generator, info = self.workflow.transcribe(
+                self.video_path.get(),
+                self.selected_model.get(),
             )
             self.logger.info(
                 "Whisper model loaded"
@@ -457,12 +472,10 @@ class GenerateTab(tk.Frame):
             #print("Segments type:", type(segments))
             #print("Segments count:", len(segments))
 
-            self.update_language(
-                info.language
-            )
+            self.update_language(detected_language)
             self.logger.info(
                 "Detected language : %s",
-                info.language
+                detected_language or "unknown"
             )
             self.clear_preview()
             self.update_progress(0)
