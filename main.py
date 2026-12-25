@@ -2,14 +2,30 @@ import os
 import sys
 import tempfile
 import tkinter as tk
-from tkinter import messagebox
-
-from gui.main_window import MainWindow
-
 
 
 def acquire_instance_lock():
-    """Keep a process-wide Windows lock so only one GUI instance can run."""
+    """Acquire a process-wide lock and return its handle.
+
+    Windows uses a named mutex so a second launch can be rejected before
+    Tkinter initializes another application window.  The file-lock fallback
+    keeps the same behavior on platforms that do not provide that mutex API.
+    """
+
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        mutex = kernel32.CreateMutexW(None, False, "Local\\VideoSubtitleGenerator")
+
+        if not mutex:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(mutex)
+            return None
+
+        return mutex
 
     lock_path = os.path.join(
         tempfile.gettempdir(),
@@ -22,36 +38,25 @@ def acquire_instance_lock():
         lock_file.write(b"\0")
         lock_file.flush()
     lock_file.seek(0)
-    if os.name == "nt":
-        import msvcrt
+    import fcntl
 
-        try:
-            msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            lock_file.close()
-            return None
-    else:
-        import fcntl
-
-        try:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            lock_file.close()
-            return None
+    try:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock_file.close()
+        return None
 
     return lock_file
 
 
 instance_lock = acquire_instance_lock()
 if instance_lock is None:
-    root = tk.Tk()
-    root.withdraw()
-    messagebox.showerror(
-        "Already running",
-        "Video Subtitle Generator is already running.",
-    )
-    root.destroy()
+    # Exit quietly.  Creating a second Tk root just to show an error dialog
+    # can itself fail during a launch from a shortcut or packaged executable.
     sys.exit(0)
+
+from gui.main_window import MainWindow
+
 
 root = tk.Tk()
 
